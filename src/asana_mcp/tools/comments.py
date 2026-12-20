@@ -15,7 +15,7 @@ from ..pagination import dump
 
 
 def register(mcp: FastMCP, client_factory: Callable[[], AsanaClient | None]) -> None:
-    @mcp.tool(
+    @mcp.tool(meta={"category": "comments", "tags": ["asana", "comments"]},
         annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False}
     )
     @log_tool_call("asana_add_comment")

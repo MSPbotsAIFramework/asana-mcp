@@ -44,7 +44,7 @@ async def _resolve_tag_gid(
 
 
 def register(mcp: FastMCP, client_factory: Callable[[], AsanaClient | None]) -> None:
-    @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True})
+    @mcp.tool(meta={"category": "tags", "tags": ["asana", "tags"]}, annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True})
     @log_tool_call("asana_manage_task_tags")
     async def asana_manage_task_tags(
         task_gid: str, add: list[str] | None = None, remove: list[str] | None = None

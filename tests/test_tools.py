@@ -14,6 +14,9 @@ from asana_mcp.server import _token_var, create_mcp_server
 ROOT = "https://app.asana.com/api/1.0"
 
 EXPECTED_TOOLS = {
+    "asana_get_section",
+    "asana_get_workspace",
+    "asana_get_project",
     "asana_list_workspaces",
     "asana_search_tasks",
     "asana_get_task",
@@ -26,6 +29,9 @@ EXPECTED_TOOLS = {
 }
 
 READ_ONLY_TOOLS = {
+    "asana_get_section",
+    "asana_get_workspace",
+    "asana_get_project",
     "asana_list_workspaces",
     "asana_search_tasks",
     "asana_get_task",
@@ -66,7 +72,7 @@ def _mcp():
 
 
 @pytest.mark.asyncio
-async def test_tools_list_has_all_nine_tools_with_hints():
+async def test_tools_list_has_all_twelve_tools_with_hints():
     mcp = _mcp()
     tools = await mcp.list_tools()
     names = {t.name for t in tools}
@@ -468,3 +474,20 @@ async def test_tool_without_context_token_returns_not_configured():
     result = await mcp.call_tool("asana_list_workspaces", {})
     body = json.loads(_text(result))
     assert body["error"]["code"] == "not_configured"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["section", "workspace", "project"])
+@respx.mock
+async def test_lookup(kind):
+    route = respx.get(f"{ROOT}/{kind}s/123").respond(
+        json={"data": {"gid": "123", "name": "example", "archived": False, "private": "omit"}}
+    )
+    mcp = _mcp()
+    with _WithToken("test"):
+        async def read(value):
+            return _text(await mcp.call_tool(f"asana_get_{kind}", {f"{kind}_gid": value}))
+        assert "invalid_argument" in await read("../other")
+        data = json.loads(await read("123"))
+        assert data == {"gid": "123", "name": "example", **({"archived": False} if kind == "project" else {})}
+        assert route.call_count == 1

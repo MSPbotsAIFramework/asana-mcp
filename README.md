@@ -103,6 +103,9 @@ raising -- `code` is one of `not_configured`, `unauthorized`, `not_found`,
 | `asana_create_task` | no | Create a new task. Not idempotent -- calling twice creates two tasks. |
 | `asana_update_task` | no | Update one or more fields on an existing task; only the fields supplied are changed. |
 | `asana_add_comment` | no | Add a comment to a task. Not idempotent -- calling twice posts two comments. |
+| `asana_get_section` | yes | Get section by GID. |
+| `asana_get_workspace` | yes | Get workspace by GID. |
+| `asana_get_project` | yes | Get project by GID. |
 | `asana_list_projects` | yes | List projects in a workspace. |
 | `asana_list_sections` | yes | List the sections (columns) in a project. |
 | `asana_manage_task_tags` | no | Add or remove tags on a task, by name or gid. Idempotent -- re-adding/removing is a no-op. |
