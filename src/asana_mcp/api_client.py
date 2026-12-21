@@ -101,6 +101,20 @@ class AsanaClient:
         body = await self._request_body("GET", path, params=params)
         return body.get("data", {})
 
+    async def visible_page(self, path: str, params: dict) -> dict:
+        if not self._token.strip() or self._base_url != "https://app.asana.com/api/1.0":
+            raise AsanaError(401, "Unavailable")
+        async with httpx.AsyncClient(
+            timeout=TOTAL_BUDGET_SECONDS, trust_env=False, follow_redirects=False
+        ) as isolated:
+            try:
+                response = await isolated.get(self._base_url + path, headers=self._headers(), params=params)
+            except httpx.HTTPError:
+                raise AsanaError(502, "Unavailable") from None
+            if response.status_code != 200:
+                raise AsanaError(response.status_code, "Unavailable")
+            return response.json()
+
     async def get_page(self, path: str, params: dict | None = None) -> tuple[list, dict | None]:
         body = await self._request_body("GET", path, params=params)
         return body.get("data", []), body.get("next_page")
