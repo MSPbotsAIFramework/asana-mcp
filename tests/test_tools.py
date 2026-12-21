@@ -14,6 +14,7 @@ from asana_mcp.server import _token_var, create_mcp_server
 ROOT = "https://app.asana.com/api/1.0"
 
 EXPECTED_TOOLS = {
+    "asana_verified_project_progress",
     "asana_rank_visible_projects", "asana_rank_visible_project_tasks",
     "asana_get_section",
     "asana_get_workspace",
@@ -30,6 +31,7 @@ EXPECTED_TOOLS = {
 }
 
 READ_ONLY_TOOLS = {
+    "asana_verified_project_progress",
     "asana_rank_visible_projects", "asana_rank_visible_project_tasks",
     "asana_get_section",
     "asana_get_workspace",
@@ -74,7 +76,7 @@ def _mcp():
 
 
 @pytest.mark.asyncio
-async def test_tools_list_has_all_fourteen_tools_with_hints():
+async def test_tools_list_has_all_fifteen_tools_with_hints():
     mcp = _mcp()
     tools = await mcp.list_tools()
     names = {t.name for t in tools}

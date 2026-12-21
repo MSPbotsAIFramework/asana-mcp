@@ -108,6 +108,8 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     workspaces.register(mcp, client_factory)
     from .tools import visible_search
     visible_search.register(mcp, client_factory)
+    from .tools import verified_counts
+    verified_counts.register(mcp, client_factory)
     tasks.register(mcp, client_factory)
     projects.register(mcp, client_factory)
     comments.register(mcp, client_factory)
