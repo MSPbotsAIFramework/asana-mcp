@@ -6574,7 +6574,7 @@ OPS = [{'name': 'asana_get_access_requests',
  {'name': 'asana_create_project_status_for_project',
   'method': 'POST',
   'path': '/projects/{project_gid}/project_statuses',
-  'cls': 'write',
+  'cls': 'high_risk',
   'summary': 'Create a project status. *Deprecated: new integrations should prefer the `/status_updates` route.* Creates a new status '
              'update on the project. Returns the full record of the newly created project status update.',
   'params': [{'py': 'project_gid',
@@ -6997,7 +6997,7 @@ OPS = [{'name': 'asana_get_access_requests',
  {'name': 'asana_create_project',
   'method': 'POST',
   'path': '/projects',
-  'cls': 'write',
+  'cls': 'high_risk',
   'summary': 'Create a project. <b>Required scope: </b><code>projects:write</code> Create a new project in a workspace or team. Specify '
              '`workspace`, `team` or both. You can omit `team` when you specify `workspace`, including in organizations. If you specify '
              "both, the team must belong to the workspace. You cannot change the project's workspace after creation. Setting `team` "
@@ -7428,7 +7428,7 @@ OPS = [{'name': 'asana_get_access_requests',
  {'name': 'asana_create_project_for_workspace',
   'method': 'POST',
   'path': '/workspaces/{workspace_gid}/projects',
-  'cls': 'write',
+  'cls': 'high_risk',
   'summary': 'Create a project in a workspace. <b>Required scope: </b><code>projects:write</code> Creates a project in the workspace. A '
              '`team` is optional, including in organizations. If you provide one, it must belong to the workspace. Access is controlled '
              'separately, by `privacy_setting` and project memberships. To share the project with a team, use `POST /memberships` with `{ '
@@ -9668,7 +9668,7 @@ OPS = [{'name': 'asana_get_access_requests',
  {'name': 'asana_get_story',
   'method': 'GET',
   'path': '/stories/{story_gid}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Get a story. <b>Required scope: </b><code>stories:read</code> <table> <tr> <th>Field</th> <th>Required Scope</th> </tr> <tr> '
              '<td><code>previews</code></td> <td><code>attachments:read</code></td> </tr> <tr> <td><code>attachments</code></td> '
              '<td><code>attachments:read</code></td> </tr> </table> Returns the full record for a single story. This endpoint does not '
@@ -9773,7 +9773,7 @@ OPS = [{'name': 'asana_get_access_requests',
  {'name': 'asana_get_stories_for_task',
   'method': 'GET',
   'path': '/tasks/{task_gid}/stories',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Get stories from a task. <b>Required scope: </b><code>stories:read</code> Returns the compact records for all stories on the '
              'task.',
   'params': [{'py': 'task_gid',
@@ -9898,7 +9898,7 @@ OPS = [{'name': 'asana_get_access_requests',
  {'name': 'asana_get_stories_for_record',
   'method': 'GET',
   'path': '/records/{record_gid}/stories',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Get stories from a record. <b>Required scope: </b><code>stories:read</code> Returns the compact records for all stories on '
              'the record.',
   'params': [{'py': 'record_gid',
