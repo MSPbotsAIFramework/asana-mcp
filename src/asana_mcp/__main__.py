@@ -8,6 +8,7 @@ from starlette.routing import Mount, Route
 
 from .config import get_settings
 from .server import GatewayCredsMiddleware, create_mcp_server
+from .tools import explicit
 
 
 async def health(_: Request) -> JSONResponse:
@@ -18,7 +19,7 @@ async def health(_: Request) -> JSONResponse:
 
 def build_app() -> tuple[Starlette, "object"]:
     settings = get_settings()
-    mcp = create_mcp_server(settings)
+    mcp = create_mcp_server(settings, check_grant=explicit.opened)
     mcp_app = mcp.streamable_http_app()
     mounted = GatewayCredsMiddleware(mcp_app)
 

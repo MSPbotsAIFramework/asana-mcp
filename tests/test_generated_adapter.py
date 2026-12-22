@@ -62,7 +62,9 @@ async def test_generated_tools_hidden_without_grant_and_flagged_with_it():
     names = {t.name for t in await create_mcp_server(Settings()).list_tools()}
     assert "asana_search_tasks" in names and not any(o["name"] in names for o in OPS)
     gated = {t.name: t for t in await create_mcp_server(Settings(), check_grant=lambda n: True).list_tools()}
-    assert all(o["name"] in gated and gated[o["name"]].meta["requiresExplicitGrant"] is True for o in OPS)
+    served = [o for o in OPS if o["cls"] == "read"]
+    assert served and all(o["name"] in gated and gated[o["name"]].meta["requiresExplicitGrant"] is True for o in served)
+    assert not any(o["name"] in gated for o in OPS if o["cls"] != "read")  # only plain reads are registered
 
 
 @respx.mock
@@ -73,7 +75,12 @@ async def test_full_task_tool_keeps_all_spec_parameters_and_write_envelope():
     respx.post(f"{ROOT}/tasks").mock(return_value=httpx.Response(429))
     tok = _token_var.set("tok")
     try:
-        mcp = create_mcp_server(Settings(), check_grant=lambda n: True)
+        from mcp.server.fastmcp import FastMCP
+
+        from asana_mcp.tools import generated
+
+        mcp = FastMCP("t")
+        generated.register(mcp, lambda: SpecClient(AsanaClient(_token_var.get(), ROOT)), check_grant=lambda n: True, served=("read", "restricted_read", "write", "high_risk"))
         content, _ = await mcp.call_tool("asana_create_task_full", {"body": {"data": {"name": "x"}}, "confirm": True})
         err = json.loads(content[0].text)["error"]
         assert err["code"] == "rate_limited" and err["retryable"] is False
