@@ -55,7 +55,13 @@ class AsanaClient:
         *,
         params: dict | None = None,
         json_body: dict | None = None,
+        extra_headers: dict[str, str] | None = None,
+        only_429: bool = False,
+        once: bool = False,
     ) -> dict:
+        """``only_429``: retry on 429 only, not on 5xx. ``once``: send exactly once, no retry, no redirect
+        (changes made by the spec-generated tools)."""
+        retry_status = set() if once else {429} if only_429 else RETRY_STATUS
         url = f"{self._base_url}{path}"
         loop = asyncio.get_event_loop()
         deadline = loop.time() + TOTAL_BUDGET_SECONDS
@@ -66,7 +72,7 @@ class AsanaClient:
                 resp = await self._client.request(
                     method,
                     url,
-                    headers=self._headers(),
+                    headers={**(extra_headers or {}), **self._headers()},
                     params=_clean(params),
                     json=json_body,
                 )
@@ -77,7 +83,7 @@ class AsanaClient:
                     NETWORK_ERROR_STATUS, f"network error calling Asana: {exc}"
                 ) from exc
 
-            if resp.status_code not in RETRY_STATUS or attempt >= MAX_RETRIES:
+            if resp.status_code not in retry_status or attempt >= MAX_RETRIES:
                 break
             remaining = deadline - loop.time()
             if remaining <= 0:
@@ -91,6 +97,8 @@ class AsanaClient:
             await asyncio.sleep(max(wait, 0))
             attempt += 1
 
+        if (only_429 or once) and 300 <= resp.status_code < 400:  # a redirect is never taken as the answer to a change
+            raise AsanaError(resp.status_code, "Asana answered with a redirect")
         if resp.status_code >= 400:
             raise AsanaError(resp.status_code, _error_message(resp))
         if resp.status_code == 204 or not resp.content:
@@ -128,6 +136,40 @@ class AsanaClient:
         json_body = {"data": data} if data is not None else None
         body = await self._request_body("PUT", path, params=params, json_body=json_body)
         return body.get("data", {})
+
+
+class SpecClient:
+    """Adapter the spec-generated tools (tools/generated.py) call: ``request(method, path, params=, json_body=)``.
+
+    Spec paths (``/tasks/{task_gid}``) are relative to the configured API root, like the
+    hand-written tools. Returns the whole response body (``data``, ``next_page``), keeps the
+    Bearer header (not overridable by tool arguments), retries writes on 429 only, and
+    closes the per-call AsanaClient afterwards.
+    """
+
+    def __init__(self, client: "AsanaClient") -> None:
+        self._client = client
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict | None = None,
+        json_body: dict | list | None = None,
+        headers: dict[str, str] | None = None,
+        side_effect: bool = False,
+        once: bool = False,
+    ) -> dict | None:
+        safe = {k: v for k, v in (headers or {}).items() if k.lower() not in ("authorization", "accept", "host", "content-length")}
+        try:
+            body = await self._client._request_body(
+                method, path, params=params, json_body=json_body, extra_headers=safe or None,
+                only_429=(method != "GET" or side_effect), once=once,
+            )
+        finally:
+            await self._client.aclose()
+        return body or None
 
 
 def _clean(params: dict | None) -> dict | None:

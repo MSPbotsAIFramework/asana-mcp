@@ -87,7 +87,7 @@ class GatewayCredsMiddleware:
             reset_request_id(request_id_ctx)
 
 
-def create_mcp_server(settings: Settings) -> FastMCP:
+def create_mcp_server(settings: Settings, check_grant=None) -> FastMCP:
     """Build the FastMCP server instance and register all tools."""
     # DNS-rebinding protection is disabled because this container runs behind
     # the MSPbots MCP gateway on an internal network and is never publicly
@@ -114,5 +114,21 @@ def create_mcp_server(settings: Settings) -> FastMCP:
     projects.register(mcp, client_factory)
     comments.register(mcp, client_factory)
     tags.register(mcp, client_factory)
+
+    from .api_client import SpecClient
+    from .tools import generated
+
+    def spec_client_factory() -> SpecClient | None:
+        client = client_factory()
+        return SpecClient(client) if client is not None else None
+
+    # Spec-generated tools are off by default: without check_grant(tool_name) -> bool none is registered
+    # (single grant gate; each carries _meta.requiresExplicitGrant=true).
+    from .tools import generated_shape
+
+    generated.register(
+        mcp, generated_shape.with_default_limit(spec_client_factory), check_grant=check_grant,
+        guard=generated_shape.guard, shape=generated_shape.shape,
+    )
 
     return mcp
