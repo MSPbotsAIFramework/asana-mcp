@@ -71,7 +71,7 @@ async def test_generated_tools_hidden_without_grant_and_flagged_with_it():
 @pytest.mark.asyncio
 async def test_full_task_tool_keeps_all_spec_parameters_and_write_envelope():
     op = next(o for o in OPS if o["name"] == "asana_create_task_full")
-    assert {"opt_fields", "opt_pretty"} <= {p["wire"] for p in op["params"]} and op["cls"] == "write"
+    assert {"opt_fields"} <= {p["wire"] for p in op["params"]} and op["cls"] == "write"
     respx.post(f"{ROOT}/tasks").mock(return_value=httpx.Response(429))
     tok = _token_var.set("tok")
     try:
@@ -81,8 +81,8 @@ async def test_full_task_tool_keeps_all_spec_parameters_and_write_envelope():
 
         mcp = FastMCP("t")
         generated.register(mcp, lambda: SpecClient(AsanaClient(_token_var.get(), ROOT)), check_grant=lambda n: True, served=("read", "restricted_read", "write", "high_risk"))
-        content, _ = await mcp.call_tool("asana_create_task_full", {"body": {"data": {"name": "x"}}, "confirm": True})
+        content, _ = await mcp.call_tool("asana_create_task_full", {"body": {"data": {"name": "x"}}})
         err = json.loads(content[0].text)["error"]
-        assert err["code"] == "rate_limited" and err["retryable"] is False
+        assert err["code"] == "rate_limited" and err["retryable"] is True and "Not carried out" in err["message"]
     finally:
         _token_var.reset(tok)

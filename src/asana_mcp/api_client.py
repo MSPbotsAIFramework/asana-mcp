@@ -95,6 +95,8 @@ class AsanaClient:
             await asyncio.sleep(max(wait, 0))
             attempt += 1
 
+        if only_429 and 300 <= resp.status_code < 400:  # a redirect is never taken as the answer to a change
+            raise AsanaError(resp.status_code, "Asana answered with a redirect")
         if resp.status_code >= 400:
             raise AsanaError(resp.status_code, _error_message(resp))
         if resp.status_code == 204 or not resp.content:

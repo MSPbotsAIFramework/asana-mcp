@@ -16033,3 +16033,70 @@ OPS = [{'name': 'asana_get_access_requests',
                       'that the sync token was generated. *Note: On your first request, omit the sync token…'}],
   'body': None,
   'oid': 'getWorkspaceEvents'}]
+
+
+# ---- Review of the generated tools (T-725): kept apart from the generated table above ----
+# Reads whose answer is free text written by people, custom-field definitions or values, webhook secrets or prompts.
+RESTRICTED_READS = frozenset((
+    "asana_get_custom_field", "asana_get_custom_fields_for_workspace",
+    "asana_get_custom_field_settings_for_project", "asana_get_custom_field_settings_for_portfolio",
+    "asana_get_custom_field_settings_for_goal", "asana_get_custom_field_settings_for_team",
+    "asana_get_custom_field_settings_for_table",
+    "asana_get_webhooks", "asana_get_webhook",
+    "asana_get_project_brief", "asana_get_project_status", "asana_get_project_statuses_for_project",
+    "asana_get_status", "asana_get_statuses_for_object",
+    "asana_get_records_for_table", "asana_search_records_for_workspace", "asana_get_record",
+    "asana_get_agents_for_workspace", "asana_get_agent",
+    "asana_get_command_ticket", "asana_get_command_teamspace_tickets", "asana_get_command_release_tickets",
+    "asana_get_command_todo", "asana_get_command_coding_agent_session", "asana_get_command_coding_agents",
+))
+# `text` searches the task description (and record text), which is withheld: a match would reveal it.
+UNSAFE_PARAMS = {"asana_search_tasks_for_workspace": {"text"}, "asana_search_records_for_workspace": {"text"}}
+
+_S = r"[_\s-]?"          # separator inside a word: snake, kebab, spaced or camelCase (keys are lower-cased)
+_B = r"(?:^|[_\s-])"      # word boundaries
+_E = r"(?:$|[_\s-])"
+
+
+def _w(*words):
+    return _S.join(words)
+
+
+# Response keys that are never returned, at any depth: contact details, credentials, links, custom fields, cost, rate,
+# price and budget figures, free-form text written by people, commands, scripts, logs. Also hides the value of a
+# {"name": "<one of these>", "value": ...} pair. Currency rates, tax rates and cost centres stay.
+DROP_PATTERN = (
+    r"^(?!.*(?:" + _w("cost", "cent(?:re|er)") + "|" + _w("exchange", "rate") + "|" + _w("currency", "rate") + "|" + _w("tax", "rates?") + r")).*(?:"
+    # contact details, credentials
+    + _w("e", "mail") + "|phone|mobile|login|" + _w("user", "name") + "|passw|token|secret|" + _w("api", "key") + "|credential|certificate|signature|bearer|authorization|"
+    + _B + "(?:pin|otp)" + _E + "|" + _w("secure", "value") + "|webhook|" + _w("ip", "address") + "|"
+    # links and pictures
+    + r"url|" + _B + "uri" + _E + "|link|href|photo|avatar|thumbnail|profile" + _S + "picture|"
+    # money
+    r"cost|price|budget|margin|revenue|profit|" + _B + "rates?" + _E + "|" + _w("bill", "rate") + "|" + _w("(?:hourly|pay|charge)", "rates?") + "|salary|wage|amount|billing|"
+    # custom fields
+    + _w("custom", "fields?") + "|"
+    # free-form text, commands, scripts, output, logs
+    + r"description$|content$|" + _w("text", "content") + "|notes?$|body$|" + _B + "bio$|topic$|" + _B + "text(?:[_\\s-]|$)|^text|" + _w("(?:plain|rich|raw)", "text") + "|html|markdown|"
+    + r"command|" + _B + "scripts?$|output|stdout|stderr|trace|" + _B + "logs?$|" + _w("request", "body") + "|" + _w("connection", "string") + "|"
+    + _B + "messages?$|" + _w("fail", "reason") + "|comments?$|"
+    + _w("behavior", "guidance") + "|" + _w("system", "prompt") + "|" + _w("last", "failure", "content") + "|"
+    # secrets and request material
+    + _B + "keys?" + _E + "|[a-z]keys?$|" + _w("pass", "code") + "|jwt|cookie|headers?$"
+    + r")"
+)
+UNTESTED = True
+PAGE_LIMIT = 50
+_DROP = __import__("re").compile(DROP_PATTERN, __import__("re").IGNORECASE)
+
+for _op in OPS:
+    if _op["name"] in RESTRICTED_READS and _op["cls"] == "read":
+        _op["cls"] = "restricted_read"
+    _op["params"] = [p for p in _op["params"] if p["py"] != "opt_pretty" and p["py"] not in UNSAFE_PARAMS.get(_op["name"], ())]
+    for _p in _op["params"]:
+        if _p["py"] == "opt_fields" and _p.get("enum"):  # do not offer fields that are never returned
+            _p["enum"] = [e for e in _p["enum"] if not _DROP.search(e.replace(".", "_").lower())]
+        if _p["py"] == "limit" and _op["cls"] == "read":
+            _p["desc"] = "Rows per page, 1 to 50 (default 50). If more rows exist the response has next_page.offset: pass it as offset to get the next page."
+        if _p["py"] == "offset" and _op["cls"] == "read":
+            _p["desc"] = "Paging cursor: the next_page.offset value of the previous response."

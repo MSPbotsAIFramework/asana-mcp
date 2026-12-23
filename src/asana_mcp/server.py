@@ -124,6 +124,11 @@ def create_mcp_server(settings: Settings, check_grant=None) -> FastMCP:
 
     # Spec-generated tools are off by default: without check_grant(tool_name) -> bool none is registered
     # (single grant gate; each carries _meta.requiresExplicitGrant=true).
-    generated.register(mcp, spec_client_factory, check_grant=check_grant)
+    from .tools import generated_shape
+
+    generated.register(
+        mcp, generated_shape.with_default_limit(spec_client_factory), check_grant=check_grant,
+        guard=generated_shape.guard, shape=generated_shape.shape,
+    )
 
     return mcp
