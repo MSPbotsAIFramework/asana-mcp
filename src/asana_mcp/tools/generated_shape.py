@@ -47,6 +47,20 @@ def with_default_limit(client_factory):
 
 def shape(op, kw, data):
     """Returns the rendered text with a note on how to continue; None when the answer is complete."""
+    if op["cls"] in G.CHANGING:
+        if op["name"] == "asana_create_batch_request" and isinstance(data, (dict, list)):
+            rows = data.get("data", data) if isinstance(data, dict) else data
+            if isinstance(rows, list):
+                out = []
+                for r in rows:
+                    b = r.get("body") if isinstance(r, dict) and isinstance(r.get("body"), dict) else {}
+                    d = b.get("data") if isinstance(b.get("data"), dict) else {}
+                    out.append({"status_code": r.get("status_code") if isinstance(r, dict) else None, "gid": d.get("gid"),
+                                "errors": [e.get("message") for e in b.get("errors", []) if isinstance(e, dict)]})
+                return json.dumps({"results": out})
+        if isinstance(data, dict) and not data.get("data") and not data.get("errors"):
+            return json.dumps({"ok": True, "note": "Asana confirmed the change and returned no record."})
+        return None
     if op["cls"] not in ("read", "restricted_read"):
         return None
     text = G.render(data)

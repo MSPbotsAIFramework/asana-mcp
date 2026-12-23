@@ -84,7 +84,7 @@ def test_listed_only_with_the_header(rpc):
     original = {t.name for t in asyncio.run(create_mcp_server(Settings()).list_tools())}
     assert set(plain) == original  # without the header: exactly the tools there were before
     new = set(opened) - set(plain)
-    assert new == set(_served("read")) and new
+    assert new == {o["name"] for o in OPS} and new  # every served class, changes included
     assert all(opened[n]["_meta"][explicit.MARK] is True for n in new)
     assert {n: opened[n] for n in plain} == plain
     assert set(tools(rpc("tools/list"))) == set(plain)
@@ -105,14 +105,31 @@ def test_a_new_tool_runs_with_the_header(rpc):
 
 
 @pytest.mark.parametrize("cls", ["write", "high_risk", "restricted_read"])
-def test_the_header_does_not_open_writes_or_restricted_reads(rpc, cls):
+def test_changing_and_restricted_tools_listed_with_header_only_and_annotated(rpc, cls):
     names = _served(cls)
-    if not names:
-        pytest.skip(f"no {cls} operations in this vendor")
-    assert not set(names) & set(tools(rpc("tools/list", headers=OPEN)))
-    for name in names:
-        assert rpc("tools/call", {"name": name, "arguments": {"confirm": True}}, OPEN)["isError"]
+    assert names
+    assert not set(names) & set(tools(rpc("tools/list")))
+    opened = tools(rpc("tools/list", headers=OPEN))
+    assert set(names) <= set(opened)
+    by = {o["name"]: o for o in OPS}
+    for n in names:
+        t = opened[n]
+        assert t["_meta"][explicit.MARK] is True
+        ann = t["annotations"]
+        assert ann["readOnlyHint"] is (cls == "restricted_read")
+        if by[n]["method"] == "DELETE":
+            assert ann["destructiveHint"] is True
+
+
+@pytest.mark.parametrize("cls", ["write", "high_risk", "restricted_read"])
+def test_changing_and_restricted_tools_refused_without_header(rpc, cls):
+    for name in _served(cls)[:5]:
+        assert rpc("tools/call", {"name": name, "arguments": {}})["isError"]
     assert not rpc.sent
+
+
+def test_changes_have_no_confirm_parameter(rpc):
+    assert not any('"confirm"' in json.dumps(t["inputSchema"]) for t in tools(rpc("tools/list", headers=OPEN)).values())
 
 
 def test_production_entry_passes_the_gate(monkeypatch):

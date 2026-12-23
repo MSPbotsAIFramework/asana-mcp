@@ -62,9 +62,7 @@ async def test_generated_tools_hidden_without_grant_and_flagged_with_it():
     names = {t.name for t in await create_mcp_server(Settings()).list_tools()}
     assert "asana_search_tasks" in names and not any(o["name"] in names for o in OPS)
     gated = {t.name: t for t in await create_mcp_server(Settings(), check_grant=lambda n: True).list_tools()}
-    served = [o for o in OPS if o["cls"] == "read"]
-    assert served and all(o["name"] in gated and gated[o["name"]].meta["requiresExplicitGrant"] is True for o in served)
-    assert not any(o["name"] in gated for o in OPS if o["cls"] != "read")  # only plain reads are registered
+    assert all(o["name"] in gated and gated[o["name"]].meta["requiresExplicitGrant"] is True for o in OPS)  # every served class
 
 
 @respx.mock

@@ -16082,6 +16082,7 @@ DROP_PATTERN = (
     + _B + "messages?$|" + _w("fail", "reason") + "|comments?$|"
     + _w("behavior", "guidance") + "|" + _w("system", "prompt") + "|" + _w("last", "failure", "content") + "|"
     # secrets and request material
+    + r"^target$|^external$|display_value|(?:old|new|added|removed|number|enum|date)_value|"
     + _B + "keys?" + _E + "|[a-z]keys?$|" + _w("pass", "code") + "|jwt|cookie|headers?$"
     + r")"
 )

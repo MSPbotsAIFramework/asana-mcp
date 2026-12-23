@@ -48,7 +48,7 @@ def test_withheld_keys_in_every_spelling():
 
 
 def test_classes_and_gating_defaults():
-    assert G.SERVED == ("read",)
+    assert G.SERVED == ("read", "restricted_read", "write", "high_risk")
     assert G.UNTESTED is True
     for name in ("asana_get_story", "asana_get_budget", "asana_get_webhooks", "asana_get_custom_field", "asana_search_records_for_workspace"):
         assert BY[name]["cls"] == "restricted_read", name
@@ -62,11 +62,11 @@ def test_classes_and_gating_defaults():
 
 
 @pytest.mark.asyncio
-async def test_only_plain_reads_registered_by_default_and_marked_untested():
+async def test_all_served_classes_registered_by_default_and_marked_untested():
     mcp = FastMCP("t")
     G.register(mcp, lambda: None, check_grant=lambda n: True, guard=GS.guard, shape=GS.shape)
     tools = {t.name: t for t in await mcp.list_tools()}
-    assert set(tools) == {o["name"] for o in OPS if o["cls"] == "read"}
+    assert set(tools) == {o["name"] for o in OPS}
     assert all("[not yet tested with a live account]" in t.description and t.meta["requiresExplicitGrant"] is True for t in tools.values())
     assert all("confirm" not in json.dumps(t.inputSchema) for t in tools.values())
 
@@ -74,8 +74,9 @@ async def test_only_plain_reads_registered_by_default_and_marked_untested():
 @pytest.mark.asyncio
 async def test_descriptions_say_write_or_delete():
     tools = {t.name: t for t in await _app().list_tools()}
-    assert "[delete" in tools["asana_delete_task"].description
-    assert "[write]" in tools["asana_create_task_full"].description
+    assert "Creates a new record on every call" in tools["asana_create_task_full"].description
+    assert tools["asana_delete_task"].annotations.destructiveHint is True and tools["asana_create_task_full"].annotations.readOnlyHint is False
+    assert "can be undone" in tools["asana_delete_task"].description or "cannot restore" in tools["asana_delete_task"].description or "restore" in tools["asana_delete_task"].description
     assert "[not yet tested with a live account]" in tools["asana_delete_task"].description
 
 
@@ -117,7 +118,7 @@ async def test_long_list_in_one_page_says_how_to_continue():
 async def test_write_unknown_outcome_is_not_retryable_and_sent_once(status, known):
     route = respx.post(f"{ROOT}/tasks").mock(return_value=httpx.Response(status, headers={"Location": "https://e/x"}, json={}))
     err = json.loads(await _call(_app(), "asana_create_task_full", {"body": {"data": {"name": "x"}}}))["error"]
-    assert route.call_count == 1 and err["retryable"] is False and "may have already been carried out" in err["message"]
+    assert route.call_count == 1 and err["retryable"] is False and "may already have been carried out" in err["message"]
 
 
 @respx.mock
@@ -125,10 +126,10 @@ async def test_write_unknown_outcome_is_not_retryable_and_sent_once(status, know
 async def test_write_empty_answer_is_unknown_and_timeout_too():
     respx.post(f"{ROOT}/tasks").mock(return_value=httpx.Response(200, content=b""))
     err = json.loads(await _call(_app(), "asana_create_task_full", {"body": {"data": {"name": "x"}}}))["error"]
-    assert err["retryable"] is False and "may have already" in err["message"]
+    assert err["retryable"] is False and "may already have been carried out" in err["message"]
     respx.put(f"{ROOT}/tasks/1").mock(side_effect=httpx.ReadTimeout("t"))
     err = json.loads(await _call(_app(), "asana_update_task_full", {"task_gid": "1", "body": {"data": {}}}))["error"]
-    assert err["retryable"] is False and "may have already" in err["message"]
+    assert err["retryable"] is False and "may already have been carried out" in err["message"]
 
 
 @respx.mock
@@ -136,7 +137,7 @@ async def test_write_empty_answer_is_unknown_and_timeout_too():
 async def test_write_429_not_executed_and_4xx_real_reason():
     route = respx.post(f"{ROOT}/tasks").mock(return_value=httpx.Response(429, json={"errors": [{"message": "slow"}]}))
     err = json.loads(await _call(_app(), "asana_create_task_full", {"body": {"data": {"name": "x"}}}))["error"]
-    assert err["retryable"] is True and "Not carried out" in err["message"] and route.call_count == 4
+    assert err["retryable"] is True and "Not carried out" in err["message"] and route.call_count == 1
     respx.post(f"{ROOT}/tasks").mock(return_value=httpx.Response(400, json={"errors": [{"message": "name: Missing input"}]}))
     err = json.loads(await _call(_app(), "asana_create_task_full", {"body": {"data": {}}}))["error"]
     assert "name: Missing input" in err["message"] and err["retryable"] is False
@@ -147,3 +148,71 @@ async def test_write_429_not_executed_and_4xx_real_reason():
 async def test_delete_ok_with_empty_data_block():
     respx.delete(f"{ROOT}/tasks/1").mock(return_value=httpx.Response(200, json={"data": {}}))
     assert "error" not in json.loads(await _call(_app(), "asana_delete_task", {"task_gid": "1"}))
+
+
+@respx.mock
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [429, 500, 302])
+@pytest.mark.parametrize("name,method,path,args", [
+    ("asana_create_task_full", "post", "/tasks", {"body": {"data": {"name": "x"}}}),
+    ("asana_update_task_full", "put", "/tasks/1", {"task_gid": "1", "body": {"data": {}}}),
+    ("asana_delete_task", "delete", "/tasks/1", {"task_gid": "1"}),
+])
+async def test_changes_send_exactly_one_request(status, name, method, path, args):
+    route = getattr(respx, method)(f"{ROOT}{path}").mock(return_value=httpx.Response(status, headers={"Location": "https://e/x"}, json={}))
+    await _call(_app(), name, args)
+    assert route.call_count == 1
+
+
+@respx.mock
+@pytest.mark.asyncio
+@pytest.mark.parametrize("response", [httpx.Response(204), httpx.Response(200, content=b""), httpx.Response(200, content=b"  ")])
+async def test_blank_answer_to_a_change_is_unknown(response):
+    route = respx.post(f"{ROOT}/tasks").mock(return_value=response)
+    err = json.loads(await _call(_app(), "asana_create_task_full", {"body": {"data": {"name": "x"}}}))["error"]
+    assert route.call_count == 1 and err["retryable"] is False and "may already have been carried out" in err["message"]
+
+
+@pytest.mark.asyncio
+async def test_every_changing_tool_has_untested_note_and_annotations():
+    tools = {t.name: t for t in await _app().list_tools()}
+    changing = [o for o in OPS if o["cls"] in ("write", "high_risk")]
+    assert changing
+    for o in changing:
+        t = tools[o["name"]]
+        assert "[not yet tested with a live account]" in t.description, o["name"]
+        assert t.annotations.readOnlyHint is False, o["name"]
+        assert t.annotations.destructiveHint is (o["method"] == "DELETE") or t.annotations.destructiveHint is True, o["name"]
+        if o["method"] == "DELETE":
+            assert t.annotations.destructiveHint is True, o["name"]
+    for o in OPS:
+        if o["cls"] in ("read", "restricted_read"):
+            assert tools[o["name"]].annotations.readOnlyHint is True
+
+
+@pytest.mark.asyncio
+async def test_sample_delete_descriptions_say_whether_undoable():
+    tools = {t.name: t for t in await _app().list_tools()}
+    for n in ("asana_delete_task", "asana_delete_project"):
+        if n in tools:
+            d = tools[n].description.lower()
+            assert "restore" in d or "undo" in d or "cannot be undone" in d or "permanent" in d, n
+
+
+@respx.mock
+@pytest.mark.asyncio
+async def test_webhook_target_event_values_external_withheld_and_batch_keeps_reasons():
+    respx.get(f"{ROOT}/webhooks").mock(return_value=httpx.Response(200, json={"data": [
+        {"gid": "1", "target": "https://h.example/p?k=1", "external": {"gid": "e", "data": "EXTDATA"}}]}))
+    out = await _call(_app(), "asana_get_webhooks", {"workspace": "9"})
+    assert "h.example" not in out and "EXTDATA" not in out
+    respx.get(f"{ROOT}/events").mock(return_value=httpx.Response(200, json={"data": [
+        {"action": "changed", "change": {"field": "notes", "new_value": "SECRETVAL", "new_value2": 1,
+                                         "display_value": "SECRETVAL"}}], "sync": "s"}))
+    out = await _call(_app(), "asana_get_events", {"resource": "1"})
+    assert "SECRETVAL" not in out
+    respx.post(f"{ROOT}/batch").mock(return_value=httpx.Response(200, json={"data": [
+        {"status_code": 404, "body": {"errors": [{"message": "not found reason"}]}},
+        {"status_code": 200, "body": {"data": {"gid": "5"}}}]}))
+    out = await _call(_app(), "asana_create_batch_request", {"body": {"data": {"actions": []}}})
+    assert "not found reason" in out and '"5"' in out

@@ -57,9 +57,11 @@ class AsanaClient:
         json_body: dict | None = None,
         extra_headers: dict[str, str] | None = None,
         only_429: bool = False,
+        once: bool = False,
     ) -> dict:
-        """``only_429`` (writes of the spec-generated tools): retry on 429 only, not on 5xx."""
-        retry_status = {429} if only_429 else RETRY_STATUS
+        """``only_429``: retry on 429 only, not on 5xx. ``once``: send exactly once, no retry, no redirect
+        (changes made by the spec-generated tools)."""
+        retry_status = set() if once else {429} if only_429 else RETRY_STATUS
         url = f"{self._base_url}{path}"
         loop = asyncio.get_event_loop()
         deadline = loop.time() + TOTAL_BUDGET_SECONDS
@@ -95,7 +97,7 @@ class AsanaClient:
             await asyncio.sleep(max(wait, 0))
             attempt += 1
 
-        if only_429 and 300 <= resp.status_code < 400:  # a redirect is never taken as the answer to a change
+        if (only_429 or once) and 300 <= resp.status_code < 400:  # a redirect is never taken as the answer to a change
             raise AsanaError(resp.status_code, "Asana answered with a redirect")
         if resp.status_code >= 400:
             raise AsanaError(resp.status_code, _error_message(resp))
@@ -157,12 +159,13 @@ class SpecClient:
         json_body: dict | list | None = None,
         headers: dict[str, str] | None = None,
         side_effect: bool = False,
+        once: bool = False,
     ) -> dict | None:
         safe = {k: v for k, v in (headers or {}).items() if k.lower() not in ("authorization", "accept", "host", "content-length")}
         try:
             body = await self._client._request_body(
                 method, path, params=params, json_body=json_body, extra_headers=safe or None,
-                only_429=(method != "GET" or side_effect),
+                only_429=(method != "GET" or side_effect), once=once,
             )
         finally:
             await self._client.aclose()
